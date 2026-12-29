@@ -15,7 +15,7 @@ Pure Python ≥3.10, no runtime dependencies.
 
 ```bash
 pip install pytest
-python -m pytest -q                 # ~115 tests, ~1 min
+python -m pytest -q                 # ~185 tests, ~2 min
 python -m assurance_lab             # quick campaign, in-place, no report
 python -m assurance_lab --full --out docs/RESULTS.md   # headline domain from a snapshot, ~6 min on 4 cores
 ```
@@ -122,3 +122,30 @@ is and is not modeled.
 
 The handoff's three retained counterexamples are reproduced as explicit tests
 (`test_handoff_failure_1/2/3_*`).
+
+## Defects found after publication, and fixed
+
+These were found after the 32/32 baseline was published. None is reached by
+its 32 obligations, so the baseline's claims are unchanged.
+
+4. **AL-SNAPSHOT-001: damaged snapshot crashed `head()`.** A frozen replica
+   snapshot with one admitted record dropped was restored unchecked, and
+   `head()` raised `KeyError`. `thaw` now refuses dangling references
+   (`INVALID_SNAPSHOT`) and `head()` answers `UNKNOWN` on such a state. Repair
+   from PR #3; regression `tests/test_al_snapshot_001.py`. This removes the
+   crash. It is not a full snapshot-integrity check: self-consistent damaged
+   or rolled-back snapshots can still restore (see PR #3).
+5. **Issue #4: three evidence/authority gaps.** (a) Admission ρ_A did not bind
+   the observed read-set; receipts are now `A-v2` and `receipt_rho_valid()`
+   recomputes ρ_A. (b) One receipt for a (user, dep) pair hid a later
+   unreceipted use; receipt status is now kept per use event. (c) A PASS with a
+   blank mechanism or domain authorized; it now counts as UNKNOWN. Regressions
+   in `tests/test_issue_4.py`, committed failing before the fix.
+
+## Independent reproduction kit
+
+`assurance-validation/` is a stdlib-only harness for an outside operator to
+reproduce the published baseline (`c175fbd`) blind: clone, run the frozen
+commands, seal, publish a commitment, then reveal and reconcile. See its
+README. Its only run so far is the author's own dry run (MATCH 32/32), which
+does not count as independent.

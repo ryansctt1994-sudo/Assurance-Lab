@@ -6,6 +6,13 @@ Current classification: **AUTHOR-REPORTED · INDEPENDENT_REPRODUCTION_ABSENT**.
 Nothing in this directory changes that until an independent R1 run passes the
 G1 checklist in `protocol/acceptance-criteria.md`.
 
+> **On main after the AL-SNAPSHOT-001 and issue #4 fixes:** main's
+> `assurance_lab/` is no longer the subject's tree. The subject is still
+> `c175fbd`, pinned by commit, and `reproduce.py` checks that exact commit out,
+> so an R1 run reproduces the published 32-claim baseline, not the fixed code.
+> The fixes leave all 32 claims unchanged; re-baselining the kit on a fixed
+> commit is a separate, later step.
+
 ## For a reproducer (R1)
 
 You need `git` and Python ≥ 3.11 with the `venv` module (on Debian and
