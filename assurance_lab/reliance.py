@@ -34,16 +34,22 @@ class RelianceLedger:
     declared: set[tuple[str, str]] = field(default_factory=set)  # (user, dep)
     receipts: list[Receipt] = field(default_factory=list)
     uses: list[tuple[str, str]] = field(default_factory=list)  # observed (user, dep)
+    use_receipted: list[bool] = field(default_factory=list)  # per use event, parallel to uses
 
     def record_use(self, user: str, dep: str, receipt: Optional[Receipt]) -> None:
-        """A consumption event. A receipt must bind the dep's current evidence."""
-        self.uses.append((user, dep))
+        """A consumption event. A receipt must bind the dep's current evidence.
+
+        Receipt status is recorded per event: an earlier receipt for the same
+        (user, dep) pair does not cover a later use that carried none (issue #4).
+        """
         if receipt is not None:
             if receipt.user != user or receipt.dep != dep:
                 raise ValueError("receipt does not match the use")
             if receipt.evidence_hash != self.evidence_hash.get(dep):
                 raise ValueError("receipt binds stale or unknown evidence")
             self.receipts.append(receipt)
+        self.uses.append((user, dep))
+        self.use_receipted.append(receipt is not None)
 
     def audit(self) -> dict[str, list[tuple[str, str]]]:
         """Classify uses.
@@ -53,12 +59,13 @@ class RelianceLedger:
         * undeclared: use by an undeclared consumer → BoundaryCompleteness
           alarm (the model does not know this path exists).
         """
-        have = {(r.user, r.dep) for r in self.receipts}
+        if len(self.use_receipted) != len(self.uses):
+            raise ValueError("uses and their receipt status are out of step; record uses via record_use")
         out: dict[str, list[tuple[str, str]]] = {"missing_receipt": [], "undeclared": []}
-        for u in self.uses:
+        for u, receipted in zip(self.uses, self.use_receipted):
             if u not in self.declared:
                 out["undeclared"].append(u)
-            elif u not in have:
+            elif not receipted:
                 out["missing_receipt"].append(u)
         return out
 
