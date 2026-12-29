@@ -2,7 +2,8 @@
 
 ``run_admission`` hands the admission function a read-logging view that
 exposes only the declared projection. Reads outside it raise, and the
-observed read-set is bound into the receipt ρ_A.
+observed read-set is bound into the receipt ρ_A (schema ``A-v2``; ``A-v1``
+left the read-set out of ρ_A and is no longer produced or accepted, issue #4).
 
 Strongest justified claim: *diagnostic information was excluded from the
 enforced in-process input channel*. Not shown: absence of human knowledge,
@@ -66,13 +67,35 @@ class AdmissionReceipt:
         return set(self.observed_reads) <= set(self.input_manifest)
 
 
+RECEIPT_VERSION = "A-v2"
+
+
+def _rho(version: str, manifest, reads, pd: str, decision: Any, environment_policy: str) -> str:
+    return _digest([version, manifest, reads, pd, decision, environment_policy])
+
+
+def receipt_rho_valid(rec: AdmissionReceipt) -> bool:
+    """Recompute ρ_A from the receipt's own fields.
+
+    Only ``A-v2`` receipts can be valid: an ``A-v1`` ρ_A never bound the
+    read-set, so a v1 receipt cannot show which reads produced its decision.
+    """
+    if rec.version != RECEIPT_VERSION:
+        return False
+    return rec.rho == _rho(rec.version, tuple(rec.input_manifest), tuple(rec.observed_reads),
+                           rec.projection_digest, rec.decision, rec.environment_policy)
+
+
 def run_admission(fn: Callable[[Mapping], Any], state: Mapping, allowed: frozenset, *,
-                  version: str = "A-v1", environment_policy: str = "in-process-view") -> AdmissionReceipt:
+                  version: str = RECEIPT_VERSION,
+                  environment_policy: str = "in-process-view") -> AdmissionReceipt:
+    if version != RECEIPT_VERSION:
+        raise ValueError(f"admission receipts are {RECEIPT_VERSION}; {version!r} is not produced")
     view = ProjectedView(state, allowed)
     decision = fn(view)
     projected = {k: view._data[k] for k in sorted(view._data)}
     manifest = tuple(sorted(allowed))
     reads = tuple(sorted(view.reads))
     pd = _digest(projected)
-    rho = _digest([version, manifest, pd, decision, environment_policy])
+    rho = _rho(version, manifest, reads, pd, decision, environment_policy)
     return AdmissionReceipt(version, manifest, reads, pd, decision, environment_policy, rho)

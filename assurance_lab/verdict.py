@@ -45,7 +45,8 @@ def authorize(results: Iterable[Result], required: Iterable[str]) -> bool:
 
     A required obligation that is missing from ``results`` is treated as
     UNKNOWN, and UNKNOWN never authorizes. A strong result elsewhere cannot
-    compensate for a FAIL/UNKNOWN on a required obligation.
+    compensate for a FAIL/UNKNOWN on a required obligation. A PASS that does not
+    state its mechanism and domain is unscoped and counts as UNKNOWN (issue #4).
     """
     by_name: dict[str, list[Result]] = {}
     for r in results:
@@ -54,6 +55,10 @@ def authorize(results: Iterable[Result], required: Iterable[str]) -> bool:
         rs = by_name.get(name)
         if not rs:
             return False
-        if any(r.verdict is not Verdict.PASS for r in rs):
+        if any(r.verdict is not Verdict.PASS or not _scoped(r) for r in rs):
             return False
     return True
+
+
+def _scoped(r: Result) -> bool:
+    return bool(r.mechanism.strip()) and bool(r.domain.strip())
